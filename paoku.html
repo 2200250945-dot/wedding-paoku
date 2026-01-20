@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>接亲冲刺：爱的大冒险</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            touch-action: none; /* 禁止页面滚动 */
+            background-color: #fce7f3; /* 浅粉背景 */
+            overflow: hidden;
+        }
+        .title-font {
+            font-family: 'Ma Shan Zheng', cursive;
+        }
+        #gameCanvas {
+            background: #e5e7eb;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        /* 简单的震动反馈动画 */
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        /* 图标飞入动画 */
+        @keyframes popIn {
+            0% { transform: scale(0); opacity: 0; }
+            80% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .icon-pop {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .modal-enter {
+            animation: slideUp 0.3s ease-out forwards;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center relative select-none bg-rose-50">
+
+    <!-- 1. 游戏开始界面 -->
+    <div id="start-screen" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm">
+        <div class="text-6xl mb-4 animate-bounce">🏃‍♂️💨</div>
+        <h1 class="text-4xl md:text-5xl title-font text-rose-600 mb-2 text-center drop-shadow-md">接亲大冒险</h1>
+        <p class="text-gray-500 mb-8 text-lg px-4 text-center">收集 <span class="text-rose-600 font-bold text-2xl">10</span> 个好习惯<br>召唤最美新娘！</p>
+        
+        <div class="bg-rose-50 p-4 rounded-xl border-2 border-rose-200 mb-8 w-64 text-center">
+            <p class="text-rose-700 font-bold mb-1">新郎挑战者</p>
+            <p class="text-xl">张伟 先生</p>
+        </div>
+
+        <button onclick="startGame()" class="bg-rose-500 hover:bg-rose-600 text-white text-xl font-bold py-4 px-12 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95">
+            出发接新娘
+        </button>
+        <div class="mt-6 flex gap-4 text-sm text-gray-400">
+            <span>⬅️ 向左滑/按左键</span>
+            <span>➡️ 向右滑/按右键</span>
+        </div>
+    </div>
+
+    <!-- 2. 惩罚界面 (取代原来的直接失败) -->
+    <div id="punishment-screen" class="hidden absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 text-white p-6 text-center modal-enter">
+        <div class="text-6xl mb-4">😈</div>
+        <h2 class="text-3xl title-font mb-2 text-red-400">踩雷啦！</h2>
+        <p id="mistake-reason" class="text-gray-300 mb-6 italic">竟然敢夜不归宿？</p>
+        
+        <div class="bg-red-900/50 border-2 border-red-500 p-6 rounded-xl mb-8 w-full max-w-sm relative overflow-hidden">
+            <div class="absolute top-0 left-0 bg-red-600 text-xs px-2 py-1 rounded-br text-white font-bold">必须执行</div>
+            <p class="text-gray-400 text-sm mb-2">完成以下惩罚可继续游戏：</p>
+            <div id="punishment-task" class="text-2xl font-bold text-yellow-300 leading-relaxed">
+                做20个俯卧撑
+            </div>
+        </div>
+
+        <div class="flex flex-col gap-4 w-full max-w-xs">
+            <button onclick="continueGame()" class="bg-green-600 hover:bg-green-700 text-white text-lg font-bold py-4 px-6 rounded-xl shadow-lg transition transform active:scale-95 flex items-center justify-center gap-2">
+                ✅ 我做完了，继续接亲
+            </button>
+            
+            <button onclick="resetGame()" class="bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm py-3 px-6 rounded-xl transition">
+                太难了，重新开始 (进度清零)
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. 游戏胜利界面 (通关) -->
+    <div id="win-screen" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center bg-rose-500/95 text-white p-4 text-center">
+        <div class="text-6xl mb-4 animate-bounce">🎉</div>
+        <h2 class="text-4xl title-font mb-2">挑战成功！</h2>
+        <p class="text-lg text-rose-100 mb-6">恭喜集齐 10 大好习惯！</p>
+        
+        <div class="bg-white text-rose-600 p-6 rounded-xl mb-8 w-full max-w-xs shadow-2xl transform rotate-1">
+            <p class="text-sm text-gray-500 mb-2 uppercase tracking-widest">通关暗号</p>
+            <div class="text-4xl font-bold border-2 border-dashed border-rose-300 py-2 rounded">5201314</div>
+            <p class="text-xs text-gray-400 mt-2">快去告诉伴娘团吧！</p>
+        </div>
+
+        <button onclick="resetGame()" class="bg-rose-700 text-white text-lg font-bold py-3 px-10 rounded-full shadow-lg hover:bg-rose-800 transition mb-4">
+            再玩一次
+        </button>
+        
+        <button onclick="goHome()" class="text-rose-200 hover:text-white text-sm underline decoration-rose-300 underline-offset-4 transition">
+            回到首页
+        </button>
+    </div>
+
+    <!-- 4. 游戏主画布 -->
+    <canvas id="gameCanvas" class="w-full h-full max-w-lg shadow-2xl"></canvas>
+
+    <!-- UI 层: 收集槽 -->
+    <div id="ui-layer" class="hidden absolute top-0 left-0 w-full p-4 flex flex-col items-center pointer-events-none z-10">
+        <!-- 进度文字 -->
+        <div class="text-rose-600 font-bold text-lg mb-2 bg-white/80 px-4 py-1 rounded-full shadow-sm backdrop-blur-sm">
+            已收集: <span id="collection-count">0</span> / 10
+        </div>
+        
+        <!-- 图标展示槽 (Grid布局) -->
+        <div id="collection-grid" class="flex gap-2 bg-black/10 p-2 rounded-lg backdrop-blur-sm flex-wrap justify-center">
+            <!-- JS 会在这里生成 10 个圆圈 -->
+        </div>
+    </div>
+
+    <!-- 左右控制按钮区域 (手机端辅助点击) -->
+    <div id="controls-area" class="hidden absolute inset-0 z-20 flex">
+        <div class="w-1/2 h-full" id="left-btn"></div>
+        <div class="w-1/2 h-full" id="right-btn"></div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 🛠️ 【定制区】配置你的游戏内容
+        // ==========================================
+        const CONFIG = {
+            groomName: "张伟",
+            targetScore: 10,   // 目标收集数量
+            initialSpeed: 3,   // 初始下落速度
+            spawnRate: 90,     // 物品生成频率
+            
+            player: {
+                content: '🤵‍♂️', 
+                size: 50
+            },
+
+            // 😈 随机惩罚池 (这里是新增的10个惩罚)
+            punishments: [
+                "做 20 个标准俯卧撑",
+                "倒立唱《征服》10秒钟",
+                "亲吻新娘的脚背",
+                "大声喊三遍“老婆大人我错了”",
+                "现场发一个 200 元的大红包",
+                "用屁股写字“我爱你”",
+                "模仿一种动物叫声（如猪叫）10秒",
+                "做 10 个深蹲并抱起伴郎",
+                "向岳父岳母深鞠躬说“请放心交给我”",
+                "跳一段 15 秒的性感热舞"
+            ],
+
+            // ✅ 奖励物品
+            goodItems: [
+                { content: '❤️', name: '爱老婆' },
+                { content: '💋', name: '亲亲' },
+                { content: '🙇‍♂️', name: '主动认错' },
+                { content: '🎁', name: '送礼物' },
+                { content: '💸', name: '上交工资' },
+                { content: '🍳', name: '做爱心餐' },
+                { content: '🥣', name: '主动洗碗' },
+                { content: '💆', name: '给按摩' },
+                { content: '👂', name: '倾听心事' },
+                { content: '📅', name: '记纪念日' },
+                { content: '📱', name: '秒回消息' },
+                { content: '🦐', name: '帮剥虾' },
+                { content: '💇‍♂️', name: '帮吹头发' },
+                { content: '🗑️', name: '倒垃圾' },
+                { content: '🤝', name: '信任' },
+                { content: '🤗', name: '拥抱' },
+                { content: '🌹', name: '制造浪漫' },
+                { content: '👫', name: '陪伴' },
+                { content: '👍', name: '夸老婆美' },
+                { content: '🧘‍♂️', name: '情绪稳定' }
+            ],
+
+            // ❌ 障碍物品 (外观将与奖励物品保持一致，混淆视听)
+            badItems: [
+                { content: '🚬', name: '抽烟', failMsg: "婚礼前还敢抽烟？罚款！" },
+                { content: '🍺', name: '酗酒', failMsg: "喝多了接不到新娘啦！" },
+                { content: '🤬', name: '吵架', failMsg: "竟然敢跟老婆吵架？" },
+                { content: '🌙', name: '夜不归宿', failMsg: "夜不归宿？这婚不结了！" },
+                { content: '💔', name: '前任', failMsg: "心里还有前任？解释清楚！" },
+                { content: '🎮', name: '沉迷游戏', failMsg: "游戏比老婆重要？" },
+                { content: '🤥', name: '撒谎', failMsg: "夫妻之间不能有欺骗！" },
+                { content: '❄️', name: '冷战', failMsg: "拒绝沟通？那别进门了！" },
+                { content: '💰', name: '藏私房钱', failMsg: "被发现了吧！没收作案工具！" },
+                { content: '🧦', name: '乱丢袜子', failMsg: "家务不是老婆一个人的！" },
+                { content: '🧹', name: '懒做家务', failMsg: "想当甩手掌柜？没门！" },
+                { content: '📅', name: '忘纪念日', failMsg: "这么重要的日子都能忘？" },
+                { content: '😒', name: '嫌弃老婆', failMsg: "嫌弃老婆？那你自己过吧！" },
+                { content: '📱', name: '聊骚', failMsg: "精神出轨也是零容忍！" },
+                { content: '🐢', name: '遇事逃避', failMsg: "男人要有担当！" },
+                { content: '😠', name: '乱发脾气', failMsg: "把坏情绪带回家？不行！" },
+                { content: '👶', name: '妈宝男', failMsg: "断奶了吗就结婚？" },
+                { content: '👃', name: '不洗澡', failMsg: "臭烘烘的别想上床！" },
+                { content: '🗣️', name: '只画大饼', failMsg: "光说不做假把式！" },
+                { content: '📏', name: '双重标准', failMsg: "严于律妻，宽以待己？" }
+            ]
+        };
+
+        // ==========================================
+        // 🎮 游戏核心引擎
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let gameState = {
+            isRunning: false,
+            collectedCount: 0,
+            speed: CONFIG.initialSpeed,
+            laneCount: 3, 
+            laneWidth: 0,
+            frames: 0
+        };
+
+        let player = {
+            lane: 1, 
+            y: 0,    
+            x: 0,    
+            targetX: 0
+        };
+
+        let items = [];
+        let particles = [];
+
+        // 初始化 UI 槽位
+        function initCollectionGrid() {
+            const grid = document.getElementById('collection-grid');
+            grid.innerHTML = '';
+            for(let i=0; i<CONFIG.targetScore; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'w-8 h-8 rounded-full bg-white/30 flex items-center justify-center text-xl shadow-inner border border-white/20 mb-1 mr-1';
+                slot.id = `slot-${i}`;
+                grid.appendChild(slot);
+            }
+        }
+
+        // 适配屏幕
+        function resize() {
+            canvas.width = window.innerWidth > 512 ? 512 : window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            gameState.laneWidth = canvas.width / gameState.laneCount;
+            player.y = canvas.height - 120; 
+            
+            updatePlayerTargetX();
+            player.x = player.targetX;
+        }
+
+        function updatePlayerTargetX() {
+            player.targetX = player.lane * gameState.laneWidth + gameState.laneWidth / 2;
+        }
+
+        // 物品类
+        class Item {
+            constructor() {
+                this.lane = Math.floor(Math.random() * 3);
+                this.y = -100;
+                this.width = 60;
+                this.height = 60;
+                this.markedForDeletion = false;
+                
+                const isBad = Math.random() < 0.4;
+                const pool = isBad ? CONFIG.badItems : CONFIG.goodItems;
+                const data = pool[Math.floor(Math.random() * pool.length)];
+                
+                this.type = isBad ? 'bad' : 'good';
+                this.content = data.content;
+                this.name = data.name;
+                this.data = data;
+            }
+
+            update() {
+                this.y += gameState.speed;
+                if (this.y > canvas.height) this.markedForDeletion = true;
+            }
+
+            draw() {
+                const centerX = this.lane * gameState.laneWidth + gameState.laneWidth / 2;
+                
+                // 🎨 视觉统一：无论是好是坏，背景都一样，强迫用户看文字
+                ctx.beginPath();
+                ctx.arc(centerX, this.y, 35, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; // 统一白底，不再区分颜色
+                ctx.fill();
+                
+                // 统一边框
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#e5e7eb';
+                ctx.stroke();
+
+                // 绘制 Emoji
+                ctx.font = "40px Arial";
+                ctx.fillStyle = '#000000';
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(this.content, centerX, this.y);
+
+                // 绘制文字标签 (统一深灰色，防止通过颜色作弊)
+                ctx.font = "bold 14px 'Noto Sans SC'";
+                ctx.fillStyle = '#374151'; // 统一深灰色 text-gray-700
+                ctx.fillText(this.name, centerX, this.y + 40);
+            }
+        }
+
+        // 特效粒子
+        class Particle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 5;
+                this.vy = (Math.random() - 0.5) * 5;
+                this.life = 1;
+                this.color = `hsl(${Math.random() * 50 + 330}, 100%, 50%)`;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= 0.05;
+            }
+            draw() {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        function createParticles(x, y) {
+            for(let i=0; i<8; i++) {
+                particles.push(new Particle(x, y));
+            }
+        }
+
+        // 核心循环
+        function animate() {
+            if (!gameState.isRunning) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 跑道线
+            ctx.beginPath();
+            ctx.moveTo(gameState.laneWidth, 0);
+            ctx.lineTo(gameState.laneWidth, canvas.height);
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 4;
+            ctx.setLineDash([20, 20]);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(gameState.laneWidth * 2, 0);
+            ctx.lineTo(gameState.laneWidth * 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 生成物品
+            if (gameState.frames % gameState.spawnRate === 0) {
+                items.push(new Item());
+                // 难度微调
+                if (gameState.spawnRate > 40 && gameState.frames % 500 === 0) gameState.spawnRate -= 2;
+                if (gameState.speed < 8 && gameState.frames % 500 === 0) gameState.speed += 0.2;
+            }
+
+            items.forEach(item => {
+                item.update();
+                item.draw();
+                
+                const distY = Math.abs(item.y - player.y);
+                if (distY < 50 && item.lane === player.lane) {
+                    handleCollision(item);
+                }
+            });
+            items = items.filter(i => !i.markedForDeletion);
+
+            // 绘制玩家
+            player.x += (player.targetX - player.x) * 0.2;
+            
+            ctx.font = `${CONFIG.player.size}px Arial`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const bounce = Math.sin(gameState.frames * 0.3) * 5;
+            ctx.fillText(CONFIG.player.content, player.x, player.y + bounce);
+            
+            ctx.beginPath();
+            ctx.ellipse(player.x, player.y + 30, 20, 5, 0, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(0,0,0,0.2)";
+            ctx.fill();
+
+            // 粒子
+            particles.forEach(p => { p.update(); p.draw(); });
+            particles = particles.filter(p => p.life > 0);
+
+            gameState.frames++;
+            requestAnimationFrame(animate);
+        }
+
+        function handleCollision(item) {
+            item.markedForDeletion = true; 
+
+            if (item.type === 'good') {
+                if (gameState.collectedCount < CONFIG.targetScore) {
+                    const slot = document.getElementById(`slot-${gameState.collectedCount}`);
+                    if (slot) {
+                        slot.innerText = item.content;
+                        slot.classList.add('bg-white', 'icon-pop');
+                        slot.classList.remove('bg-white/30');
+                    }
+                    
+                    gameState.collectedCount++;
+                    document.getElementById('collection-count').innerText = gameState.collectedCount;
+                    createParticles(player.x, player.y);
+
+                    if (gameState.collectedCount >= CONFIG.targetScore) {
+                        gameWin();
+                    }
+                }
+            } else {
+                // 触发惩罚逻辑
+                triggerPunishment(item.data.failMsg);
+            }
+        }
+
+        function triggerPunishment(reason) {
+            gameState.isRunning = false; // 暂停游戏
+            
+            // 随机抽取一个惩罚
+            const randomPunishment = CONFIG.punishments[Math.floor(Math.random() * CONFIG.punishments.length)];
+            
+            document.getElementById('ui-layer').classList.add('hidden');
+            document.getElementById('controls-area').classList.add('hidden');
+            document.getElementById('punishment-screen').classList.remove('hidden');
+            
+            document.getElementById('mistake-reason').innerText = reason;
+            document.getElementById('punishment-task').innerText = randomPunishment;
+        }
+
+        // 继续游戏 (复活)
+        function continueGame() {
+            document.getElementById('punishment-screen').classList.add('hidden');
+            document.getElementById('ui-layer').classList.remove('hidden');
+            document.getElementById('controls-area').classList.remove('hidden');
+            
+            gameState.isRunning = true;
+            animate();
+        }
+
+        function gameWin() {
+            gameState.isRunning = false;
+            document.getElementById('ui-layer').classList.add('hidden');
+            document.getElementById('controls-area').classList.add('hidden');
+            document.getElementById('win-screen').classList.remove('hidden');
+            
+            const duration = 3000;
+            const end = Date.now() + duration;
+            (function frame() {
+                confetti({
+                    particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }
+                });
+                confetti({
+                    particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }
+                });
+                if (Date.now() < end) {
+                    requestAnimationFrame(frame);
+                }
+            }());
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('punishment-screen').classList.add('hidden'); // 确保隐藏惩罚页
+            document.getElementById('win-screen').classList.add('hidden');
+            document.getElementById('ui-layer').classList.remove('hidden');
+            document.getElementById('controls-area').classList.remove('hidden');
+            
+            gameState.collectedCount = 0;
+            gameState.speed = CONFIG.initialSpeed;
+            gameState.frames = 0;
+            gameState.spawnRate = CONFIG.spawnRate;
+            gameState.isRunning = true;
+            items = [];
+            particles = [];
+            player.lane = 1;
+            updatePlayerTargetX();
+            player.x = player.targetX;
+            
+            document.getElementById('collection-count').innerText = "0";
+            initCollectionGrid(); 
+            
+            resize();
+            animate();
+        }
+
+        function resetGame() {
+            startGame();
+        }
+
+        function goHome() {
+            document.getElementById('punishment-screen').classList.add('hidden');
+            document.getElementById('win-screen').classList.add('hidden');
+            document.getElementById('ui-layer').classList.add('hidden');
+            document.getElementById('controls-area').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            gameState.isRunning = false;
+        }
+
+        // ==========================================
+        // 🕹️ 控制逻辑 
+        // ==========================================
+        function moveLeft() {
+            if (player.lane > 0) {
+                player.lane--;
+                updatePlayerTargetX();
+            }
+        }
+        function moveRight() {
+            if (player.lane < gameState.laneCount - 1) {
+                player.lane++;
+                updatePlayerTargetX();
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (!gameState.isRunning) return;
+            if (e.key === 'ArrowLeft' || e.key === 'a') moveLeft();
+            if (e.key === 'ArrowRight' || e.key === 'd') moveRight();
+        });
+
+        let touchStartX = 0;
+        let touchEndX = 0;
+        document.addEventListener('touchstart', e => {
+            touchStartX = e.changedTouches[0].screenX;
+        }, {passive: false});
+        document.addEventListener('touchend', e => {
+            touchEndX = e.changedTouches[0].screenX;
+            handleSwipe();
+        }, {passive: false});
+
+        function handleSwipe() {
+            if (!gameState.isRunning) return;
+            const threshold = 50; 
+            if (touchEndX < touchStartX - threshold) moveLeft();
+            if (touchEndX > touchStartX + threshold) moveRight();
+        }
+
+        document.getElementById('left-btn').addEventListener('click', () => { if(gameState.isRunning) moveLeft(); });
+        document.getElementById('right-btn').addEventListener('click', () => { if(gameState.isRunning) moveRight(); });
+
+        window.addEventListener('resize', resize);
+        window.onload = resize;
+
+    </script>
+</body>
+</html>
